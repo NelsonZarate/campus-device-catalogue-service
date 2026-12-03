@@ -33,3 +33,17 @@ coverage/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Terraform local cache, state files, and sensitive variables
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+*.tfvars
+*.tfvars.json
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraform.lock.hcl
