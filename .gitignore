@@ -47,3 +47,5 @@ override.tf.json
 *_override.tf
 *_override.tf.json
 .terraform.lock.hcl
+!infra/envs/*.tfvars
+!*.tfvars.example
