@@ -1,5 +1,0 @@
-project            = "campus-loan"
-student_id         = "student-id"
-environment        = "test"
-location           = "spaincentral"
-log_retention_days = 30
