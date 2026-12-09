@@ -59,3 +59,43 @@ resource "azurerm_cosmosdb_sql_database" "notification_db" {
   resource_group_name = azurerm_resource_group.this.name
   account_name        = azurerm_cosmosdb_account.notification.name
 }
+
+resource "azurerm_cosmosdb_sql_container" "device_models" {
+  name                = "DeviceModels"
+  resource_group_name = azurerm_resource_group.this.name
+  account_name        = azurerm_cosmosdb_account.loan.name
+  database_name       = azurerm_cosmosdb_sql_database.loan_db.name
+  partition_key_paths = ["/id"]
+}
+
+resource "azurerm_cosmosdb_sql_container" "physical_devices" {
+  name                = "PhysicalDevices"
+  resource_group_name = azurerm_resource_group.this.name
+  account_name        = azurerm_cosmosdb_account.loan.name
+  database_name       = azurerm_cosmosdb_sql_database.loan_db.name
+  partition_key_paths = ["/modelId"]
+}
+
+resource "azurerm_cosmosdb_sql_container" "loan_reservations" {
+  name                = "LoanReservations"
+  resource_group_name = azurerm_resource_group.this.name
+  account_name        = azurerm_cosmosdb_account.loan.name
+  database_name       = azurerm_cosmosdb_sql_database.loan_db.name
+  partition_key_paths = ["/userId"]
+}
+
+resource "azurerm_cosmosdb_sql_container" "waitlist_subscriptions" {
+  name                = "WaitlistSubscriptions"
+  resource_group_name = azurerm_resource_group.this.name
+  account_name        = azurerm_cosmosdb_account.loan.name
+  database_name       = azurerm_cosmosdb_sql_database.loan_db.name
+  partition_key_paths = ["/modelId"]
+}
+
+resource "azurerm_cosmosdb_sql_container" "notification_logs" {
+  name                = "NotificationLogs"
+  resource_group_name = azurerm_resource_group.this.name
+  account_name        = azurerm_cosmosdb_account.notification.name
+  database_name       = azurerm_cosmosdb_sql_database.notification_db.name
+  partition_key_paths = ["/userId"]
+}
