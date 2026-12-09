@@ -33,6 +33,8 @@ coverage/
 .idea/
 .DS_Store
 Thumbs.db
+.claude/
+.npmrc
 
 # Terraform local cache, state files, and sensitive variables
 **/.terraform/*
@@ -48,4 +50,4 @@ override.tf.json
 *_override.tf.json
 .terraform.lock.hcl
 !infra/envs/*.tfvars
-!*.tfvars.example
+!*.tfvars.example.claude/

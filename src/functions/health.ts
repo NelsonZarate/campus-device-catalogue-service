@@ -2,6 +2,15 @@ import { app, HttpRequest, HttpResponseInit, InvocationContext } from '@azure/fu
 import CosmosSingleton from '../config/cosmos';
 import { createLogger, getOrCreateCorrelationId } from '../utils/logger';
 
+/**
+ * Presentation HTTP Trigger: Health check endpoint for service monitoring.
+ * Checks Cosmos DB connectivity and returns service status with correlation ID propagation.
+ * Public endpoint (authLevel: anonymous).
+ *
+ * @param request - Incoming HTTP request.
+ * @param context - Azure Functions invocation context.
+ * @returns HTTP response with health status, correlation ID, and database connectivity.
+ */
 export async function healthCheck(
   request: HttpRequest,
   context: InvocationContext
