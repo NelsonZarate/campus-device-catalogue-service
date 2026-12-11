@@ -45,21 +45,6 @@ class CosmosSingleton {
     return this.getDatabase().container('PhysicalDevices');
   }
 
-  /**
-   * Retrieves the container for loan reservations.
-   * @returns LoanReservations container instance.
-   */
-  public static getLoanReservationsContainer(): Container {
-    return this.getDatabase().container('LoanReservations');
-  }
-
-  /**
-   * Retrieves the container for waitlist subscriptions.
-   * @returns WaitlistSubscriptions container instance.
-   */
-  public static getWaitlistSubscriptionsContainer(): Container {
-    return this.getDatabase().container('WaitlistSubscriptions');
-  }
 }
 
 export default CosmosSingleton;

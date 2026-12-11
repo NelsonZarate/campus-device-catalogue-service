@@ -10,6 +10,7 @@ pnpm-debug.log*
 .env.*
 !.env.example
 local.settings.json
+.npmrc
 
 # Build and compilation outputs (TypeScript / Vite / Azure Functions)
 dist/
@@ -34,7 +35,7 @@ coverage/
 .DS_Store
 Thumbs.db
 .claude/
-.npmrc
+CLAUDE.md
 
 # Terraform local cache, state files, and sensitive variables
 **/.terraform/*
@@ -49,5 +50,3 @@ override.tf.json
 *_override.tf
 *_override.tf.json
 .terraform.lock.hcl
-!infra/envs/*.tfvars
-!*.tfvars.example.claude/
