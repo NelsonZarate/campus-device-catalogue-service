@@ -1,17 +1,4 @@
-import { DeviceCategory, DeviceModel, PhysicalDevice } from '../models/device.model';
-
-/**
- * Domain DTO: Response model for listing devices in the catalog.
- * Used by Application Use Cases to return a unified view of device models.
- */
-export interface DeviceListItem {
-  id: string;
-  modelId: string;
-  brand: string;
-  model: string;
-  category: DeviceCategory;
-  availableUnits?: number;
-}
+import { DeviceCategory, DeviceModel, DeviceCatalogueItem, PhysicalDevice } from './device.model';
 
 /**
  * Domain Port: Abstract data access for device models and physical devices.
@@ -21,3 +8,15 @@ export interface DeviceRepo {
   listModels(): Promise<DeviceModel[]>;
   listPhysicalDevices(): Promise<PhysicalDevice[]>;
 }
+
+/**
+ * Domain Use Case: Computes real-time stock availability from PhysicalDevices.
+ */
+export interface DeviceCatalogueQuery {
+  isAuthenticated: boolean;
+}
+
+/**
+ * Application Use Case output: device models with calculated stock counts.
+ */
+export type DeviceListItemResponse = DeviceCatalogueItem[];
