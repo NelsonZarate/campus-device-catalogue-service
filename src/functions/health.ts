@@ -49,11 +49,14 @@ export async function healthCheck(
     },
     body: JSON.stringify({
       status: isHealthy ? 'healthy' : 'degraded',
-      service: 'campus-loan-service',
+      service: 'campus-device-catalogue-service',
       timestamp: new Date().toISOString(),
       correlationId,
       database: {
-        name: process.env.COSMOS_DATABASE_ID || 'DeviceLoanDB',
+        name:
+          process.env.COSMOS_DATABASE_NAME ||
+          process.env.COSMOS_DATABASE_ID ||
+          'DeviceInventoryDB',
         status: databaseStatus
       }
     })

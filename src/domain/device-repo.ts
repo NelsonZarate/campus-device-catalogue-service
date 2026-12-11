@@ -1,22 +1,33 @@
-import { DeviceCategory, DeviceModel, DeviceCatalogueItem, PhysicalDevice } from './device.model';
+import type {
+  DeviceCatalogueItem,
+  DeviceModel,
+  PhysicalDevice,
+} from './device.model';
 
 /**
- * Domain Port: Abstract data access for device models and physical devices.
- * Implemented by Infrastructure Adapters (Cosmos DB, Fake for tests).
+ * Domain Port: Data access contract for device models and physical units,
+ * including optimistic concurrency via ETags.
  */
-export interface DeviceRepo {
+export interface IDeviceRepository {
   listModels(): Promise<DeviceModel[]>;
+  findModelById(modelId: string): Promise<DeviceModel | null>;
+  saveModel(model: DeviceModel): Promise<DeviceModel>;
+
   listPhysicalDevices(): Promise<PhysicalDevice[]>;
+  findPhysicalDevicesByModelId(modelId: string): Promise<PhysicalDevice[]>;
+  findAvailablePhysicalDevicesByModelId(modelId: string): Promise<PhysicalDevice[]>;
+  findPhysicalDeviceById(deviceId: string, modelId: string): Promise<PhysicalDevice | null>;
+  savePhysicalDevice(device: PhysicalDevice, expectedEtag?: string): Promise<PhysicalDevice>;
+  countAvailableByModelId(modelId: string): Promise<number>;
 }
 
-/**
- * Domain Use Case: Computes real-time stock availability from PhysicalDevices.
- */
+/** Legacy alias preserved while migrating existing imports to {@link IDeviceRepository}. */
+export type DeviceRepo = IDeviceRepository;
+
+/** Input options for listing catalogue items with stock visibility rules. */
 export interface DeviceCatalogueQuery {
   isAuthenticated: boolean;
 }
 
-/**
- * Application Use Case output: device models with calculated stock counts.
- */
+/** Application output containing device models with calculated stock counts. */
 export type DeviceListItemResponse = DeviceCatalogueItem[];
