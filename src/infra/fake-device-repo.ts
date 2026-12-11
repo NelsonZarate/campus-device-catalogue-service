@@ -1,5 +1,5 @@
 import { DeviceRepo } from '../domain/device-repo';
-import { DeviceModel, PhysicalDevice } from '../models/device.model';
+import { DeviceModel, PhysicalDevice } from '../domain/device.model';
 
 /**
  * Infrastructure Adapter: In-memory fake implementation of DeviceRepo for testing.

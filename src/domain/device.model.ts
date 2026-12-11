@@ -1,18 +1,21 @@
+/** Device categories for filtering and grouping in the catalogue. */
 export type DeviceCategory = 'laptop' | 'tablet' | 'camera' | 'audio' | 'accessory';
 
-export type PhysicalDeviceStatus =
-  | 'available'
-  | 'reserved'
-  | 'loaned'
-  | 'maintenance'
-  | 'retired';
+/** Physical condition assessment of a unit. */
+export type DeviceCondition = 'new' | 'good' | 'fair' | 'damaged';
 
+/** Current lifecycle status of a physical device unit. */
+export type PhysicalDeviceStatus = 'available' | 'reserved' | 'loaned' | 'maintenance' | 'retired';
 
 /**
  * Domain Entity: DeviceModel.
  * Represents a device model in the catalogue (e.g., "MacBook Pro 14").
- * Partition Key in Cosmos DB: `/modelId`.
  * Stored in `DeviceInventoryDB` container `DeviceModels`.
+ * Partition Key in Cosmos DB: `/modelId`.
+ *
+ * NOTE: totalUnits and availableUnits are NOT stored here to avoid
+ * cross-container transaction issues. They are calculated in real-time
+ * from PhysicalDevices container.
  */
 export interface DeviceModel {
   /** Unique identifier of the device model document. */
@@ -33,26 +36,21 @@ export interface DeviceModel {
   specs: Record<string, string>;
   /** Maximum default loan duration in days for this model. */
   maxLoanDays: number;
-  /** Total number of physical units across all statuses. */
-  totalUnits: number;
-  /** Number of physical units currently in 'available' status. */
-  availableUnits: number;
   /** Whether the model is active and visible in the catalogue. */
   isActive: boolean;
   /** ISO 8601 creation timestamp. */
   createdAt: string;
   /** ISO 8601 last update timestamp. */
   updatedAt: string;
-  /** Cosmos DB optimistic concurrency ETag. */
-  _etag?: string;
+  /** Cosmos DB optimistic concurrency ETag (maps to _etag in storage). */
+  etag?: string;
 }
-
 
 /**
  * Domain Entity: PhysicalDevice.
  * Represents a single physical unit belonging to a DeviceModel.
- * Partition Key in Cosmos DB: `/modelId`.
  * Stored in `DeviceInventoryDB` container `PhysicalDevices`.
+ * Partition Key in Cosmos DB: `/modelId`.
  */
 export interface PhysicalDevice {
   /** Unique identifier of the physical device document. */
@@ -66,17 +64,38 @@ export interface PhysicalDevice {
   /** Current lifecycle status of the unit. */
   status: PhysicalDeviceStatus;
   /** Physical condition assessment. */
-  condition: 'new' | 'good' | 'fair' | 'damaged';
+  condition: DeviceCondition;
   /** Physical location on campus (e.g., "Building A - Room 101"). */
   location: string;
-  /** Active LoanReservation.id if currently loaned; null otherwise. */
-  currentLoanId?: string | null;
+  /** ID of the active LoanReservation if currently loaned or reserved. */
+  currentLoanId: string | null;
   /** Optional staff notes about the unit. */
   notes?: string;
   /** ISO 8601 creation timestamp. */
   createdAt: string;
   /** ISO 8601 last update timestamp. */
   updatedAt: string;
-  /** Cosmos DB optimistic concurrency ETag. */
-  _etag?: string;
+  /** Cosmos DB optimistic concurrency ETag (maps to _etag in storage). */
+  etag?: string;
+}
+
+/**
+ * DTO returned to clients after calculating real-time stock from PhysicalDevices.
+ * Not persisted; built in the application layer from PhysicalDevice queries.
+ */
+export interface DeviceCatalogueItem {
+  /** Unique identifier of the device model document. */
+  id: string;
+  /** Business-facing model identifier. */
+  modelId: string;
+  /** Human-readable model name. */
+  model: string;
+  /** Manufacturer brand. */
+  brand: string;
+  /** Category classification. */
+  category: DeviceCategory;
+  /** Total number of physical units across all statuses. */
+  totalUnits: number;
+  /** Number of units currently in 'available' status. */
+  availableUnits: number;
 }

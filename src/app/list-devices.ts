@@ -1,4 +1,5 @@
-import { DeviceListItem, DeviceRepo } from '../domain/device-repo';
+import { DeviceRepo, DeviceListItemResponse } from '../domain/device-repo';
+import { DeviceCatalogueItem } from '../domain/device.model';
 
 /**
  * Application Use Case dependencies: injected Domain Ports.
@@ -31,36 +32,56 @@ export interface ListDevicesQuery {
 export async function listDevices(
   deps: ListDevicesDeps,
   query: ListDevicesQuery
-): Promise<DeviceListItem[]> {
+): Promise<DeviceListItemResponse> {
   const models = await deps.deviceRepo.listModels();
-  const activeModels = models.filter((m) => m.isActive);
-
-  if (!query.isAuthenticated) {
-    return activeModels.map((m) => ({
-      id: m.id,
-      modelId: m.modelId,
-      brand: m.brand,
-      model: m.name,
-      category: m.category
-    }));
-  }
-
   const physicalDevices = await deps.deviceRepo.listPhysicalDevices();
 
+  // Pre-compute totals and available counts from PhysicalDevices
+  const totalByModelId = new Map<string, number>();
   const availableByModelId = new Map<string, number>();
+
   for (const device of physicalDevices) {
+    const total = totalByModelId.get(device.modelId) ?? 0;
+    totalByModelId.set(device.modelId, total + 1);
+
     if (device.status === 'available') {
       const current = availableByModelId.get(device.modelId) ?? 0;
       availableByModelId.set(device.modelId, current + 1);
     }
   }
 
-  return activeModels.map((m) => ({
-    id: m.id,
-    modelId: m.modelId,
-    brand: m.brand,
-    model: m.name,
-    category: m.category,
-    availableUnits: availableByModelId.get(m.modelId) ?? 0
-  }));
+  const activeModels = models.filter((m) => m.isActive);
+
+  if (!query.isAuthenticated) {
+    // For unauthenticated users, show totalUnits (from PhysicalDevices) but no availability
+    const result: DeviceListItemResponse = [];
+    for (const m of activeModels) {
+      result.push({
+        id: m.id,
+        modelId: m.modelId,
+        brand: m.brand,
+        model: m.name,
+        category: m.category,
+        totalUnits: totalByModelId.get(m.modelId) ?? 0,
+        availableUnits: 0,
+      });
+    }
+    return result;
+  }
+
+  // Build response for authenticated users
+  const result: DeviceListItemResponse = [];
+  for (const m of activeModels) {
+    result.push({
+      id: m.id,
+      modelId: m.modelId,
+      brand: m.brand,
+      model: m.name,
+      category: m.category,
+      totalUnits: totalByModelId.get(m.modelId) ?? 0,
+      availableUnits: availableByModelId.get(m.modelId) ?? 0,
+    });
+  }
+
+  return result;
 }
