@@ -5,8 +5,8 @@
     "FUNCTIONS_WORKER_RUNTIME": "node",
     "COSMOS_ENDPOINT": "",
     "COSMOS_KEY": "",
-    "COSMOS_DATABASE_ID": "DeviceLoanDB",
-    "NOTIFICATION_SERVICE_URL": "http://localhost:7072/api",
+    "COSMOS_DATABASE_ID": "DeviceInventoryDB",
+    "INTERNAL_SERVICE_URL": "http://localhost:7071/api",
     "APPLICATIONINSIGHTS_CONNECTION_STRING": ""
   },
   "Host": {
