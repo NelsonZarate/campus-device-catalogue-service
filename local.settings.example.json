@@ -3,15 +3,12 @@
   "Values": {
     "AzureWebJobsStorage": "UseDevelopmentStorage=true",
     "FUNCTIONS_WORKER_RUNTIME": "node",
-    "COSMOS_ENDPOINT": "",
-    "COSMOS_KEY": "",
-    "COSMOS_DATABASE_ID": "DeviceInventoryDB",
-    "INTERNAL_SERVICE_URL": "http://localhost:7071/api",
-    "APPLICATIONINSIGHTS_CONNECTION_STRING": ""
+    "COSMOS_ENDPOINT": "https://<cosmos-account>.documents.azure.com:443/",
+    "COSMOS_KEY": "<cosmos-primary-key>",
+    "COSMOS_DATABASE_NAME": "DeviceInventoryDB"
   },
   "Host": {
     "LocalHttpPort": 7071,
-    "CORS": "*",
-    "CORSCredentials": false
+    "CORS": "*"
   }
 }
