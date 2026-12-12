@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { listDevices } from './list-devices';
 import { FakeDeviceRepo } from '../infra/fake-device-repo';
 import { DeviceModel, PhysicalDevice } from '../domain/device.model';
@@ -114,11 +114,13 @@ describe('listDevices use case', () => {
   it('returns active models without availability for unauthenticated requests', async () => {
     const repo = new FakeDeviceRepo(sampleModels, sampleDevices);
 
+    const readUnits = vi.spyOn(repo, 'listPhysicalDevices');
     const result = await listDevices({ deviceRepo: repo }, { isAuthenticated: false });
+    expect(readUnits).not.toHaveBeenCalled();
 
     expect(result).toEqual([
-      { id: '1', modelId: 'mbp-14', brand: 'Apple', model: 'MacBook Pro 14', category: 'laptop', totalUnits: 3, availableUnits: 0 },
-      { id: '2', modelId: 'eos-r6', brand: 'Canon', model: 'EOS R6', category: 'camera', totalUnits: 2, availableUnits: 0 }
+      { id: '1', modelId: 'mbp-14', brand: 'Apple', model: 'MacBook Pro 14', category: 'laptop' },
+      { id: '2', modelId: 'eos-r6', brand: 'Canon', model: 'EOS R6', category: 'camera' }
     ]);
   });
 
@@ -149,6 +151,20 @@ describe('listDevices use case', () => {
     ]);
   });
 
+  it('keeps inactive models hidden even when requested by ID', async () => {
+    const deviceRepo = new FakeDeviceRepo(sampleModels, sampleDevices);
+    expect(await listDevices({ deviceRepo }, { modelId: 'old-ipad', isAuthenticated: true })).toEqual([]);
+  });
+
+  it('reads the requested model partition and recalculates stock after a change', async () => {
+    const deviceRepo = new FakeDeviceRepo(sampleModels, sampleDevices);
+    const allUnits = vi.spyOn(deviceRepo, 'listPhysicalDevices');
+    const query = { modelId: 'mbp-14', isAuthenticated: true };
+    expect(await listDevices({ deviceRepo }, query)).toMatchObject([{ totalUnits: 3, availableUnits: 2 }]);
+    await deviceRepo.savePhysicalDevice({ ...sampleDevices[0], status: 'reserved' });
+    expect(await listDevices({ deviceRepo }, query)).toMatchObject([{ totalUnits: 3, availableUnits: 1 }]);
+    expect(allUnits).not.toHaveBeenCalled();
+  });
   it('returns an empty list when no active models exist', async () => {
     const repo = new FakeDeviceRepo([], []);
 
