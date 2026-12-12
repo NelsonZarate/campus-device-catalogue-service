@@ -1,87 +1,37 @@
-import { DeviceRepo, DeviceListItemResponse } from '../domain/device-repo';
-import { DeviceCatalogueItem } from '../domain/device.model';
+import type { DeviceCatalogueQuery, DeviceListItemResponse, IDeviceRepository } from '../domain/device-repo';
 
-/**
- * Application Use Case dependencies: injected Domain Ports.
- * Enables testing with FakeDeviceRepo and production with CosmosDeviceRepo.
- */
+/** Repository port shared by Cosmos DB and the in-memory test adapter. */
 export interface ListDevicesDeps {
-  deviceRepo: DeviceRepo;
+  deviceRepo: IDeviceRepository;
 }
 
-/**
- * Input query parameters for the list devices use case.
- */
-export interface ListDevicesQuery {
-  isAuthenticated: boolean;
-}
-
-/**
- * Application Use Case: Lists device models with optional stock aggregation.
- *
- * Business Rules:
- * - Returns only active device models (isActive === true).
- * - Unauthenticated requests: basic model info without availability.
- * - Authenticated requests: includes availableUnits from physical device count.
- *
- * @param deps - Injected dependencies (DeviceRepo implementation).
- * @param query - Request context including authentication state.
- * @returns Device list items with availability for authenticated callers.
- * @throws Propagates errors from DeviceRepo implementations.
- */
+/** List active models matching both optional filters. Only verified callers need inventory reads. */
 export async function listDevices(
-  deps: ListDevicesDeps,
-  query: ListDevicesQuery
+  { deviceRepo }: ListDevicesDeps,
+  { isAuthenticated, category, modelId }: DeviceCatalogueQuery
 ): Promise<DeviceListItemResponse> {
-  const models = await deps.deviceRepo.listModels();
-  const physicalDevices = await deps.deviceRepo.listPhysicalDevices();
+  const models = modelId
+    ? [await deviceRepo.findModelById(modelId)]
+    : await deviceRepo.listModels();
 
-  // Pre-compute totals and available counts from PhysicalDevices
-  const totalByModelId = new Map<string, number>();
-  const availableByModelId = new Map<string, number>();
+  const items = models
+    .filter(m => m?.isActive && (!category || m.category === category))
+    .map(({ id, modelId, brand, name, category }) => ({ id, modelId, brand, model: name, category }));
 
-  for (const device of physicalDevices) {
-    const total = totalByModelId.get(device.modelId) ?? 0;
-    totalByModelId.set(device.modelId, total + 1);
+  if (!isAuthenticated || items.length === 0) return items;
 
-    if (device.status === 'available') {
-      const current = availableByModelId.get(device.modelId) ?? 0;
-      availableByModelId.set(device.modelId, current + 1);
-    }
+  const devices = modelId
+    ? await deviceRepo.findPhysicalDevicesByModelId(modelId)
+    : await deviceRepo.listPhysicalDevices();
+  const stock = new Map<string, { totalUnits: number; availableUnits: number }>();
+  for (const device of devices) {
+    const counts = stock.get(device.modelId) ?? { totalUnits: 0, availableUnits: 0 };
+    counts.totalUnits++;
+    if (device.status === 'available') counts.availableUnits++;
+    stock.set(device.modelId, counts);
   }
-
-  const activeModels = models.filter((m) => m.isActive);
-
-  if (!query.isAuthenticated) {
-    // For unauthenticated users, show totalUnits (from PhysicalDevices) but no availability
-    const result: DeviceListItemResponse = [];
-    for (const m of activeModels) {
-      result.push({
-        id: m.id,
-        modelId: m.modelId,
-        brand: m.brand,
-        model: m.name,
-        category: m.category,
-        totalUnits: totalByModelId.get(m.modelId) ?? 0,
-        availableUnits: 0,
-      });
-    }
-    return result;
-  }
-
-  // Build response for authenticated users
-  const result: DeviceListItemResponse = [];
-  for (const m of activeModels) {
-    result.push({
-      id: m.id,
-      modelId: m.modelId,
-      brand: m.brand,
-      model: m.name,
-      category: m.category,
-      totalUnits: totalByModelId.get(m.modelId) ?? 0,
-      availableUnits: availableByModelId.get(m.modelId) ?? 0,
-    });
-  }
-
-  return result;
+  return items.map(item => ({
+    ...item,
+    ...(stock.get(item.modelId) ?? { totalUnits: 0, availableUnits: 0 })
+  }));
 }

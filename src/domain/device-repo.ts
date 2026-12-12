@@ -27,6 +27,8 @@ export type DeviceRepo = IDeviceRepository;
 /** Input options for listing catalogue items with stock visibility rules. */
 export interface DeviceCatalogueQuery {
   isAuthenticated: boolean;
+  category?: string;
+  modelId?: string;
 }
 
 /** Application output containing device models with calculated stock counts. */

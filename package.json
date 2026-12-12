@@ -12,21 +12,23 @@
     "dev": "npm run build && func start",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint 'src/**/*.ts' --fix",
-    "verify": "npm run typecheck && npm run lint && npm test && npm run build"
+    "lint": "eslint src",
+    "verify": "npm run typecheck && npm run lint && npm test && npm run build",
+    "lint:fix": "eslint src --fix"
   },
   "dependencies": {
     "@azure/cosmos": "^4.10.3",
-    "@azure/functions": "^4.0.0"
+    "@azure/functions": "^4.0.0",
+    "jose": "^6.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",
     "azure-functions-core-tools": "^4.x",
     "eslint": "^9.23.0",
-    "eslint-plugin-import": "^4.0.0",
     "glob": "^10.4.5",
     "rimraf": "^5.0.0",
-    "typescript": "^4.0.0",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.0.0",
     "vitest": "^5.1.2"
   }
 }

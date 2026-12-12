@@ -1,5 +1,8 @@
 /** Device categories for filtering and grouping in the catalogue. */
-export type DeviceCategory = 'laptop' | 'tablet' | 'camera' | 'audio' | 'accessory';
+export const deviceCategories = ['laptop', 'tablet', 'camera', 'audio', 'accessory'] as const;
+
+/** A supported device category. */
+export type DeviceCategory = typeof deviceCategories[number];
 
 /** Physical condition assessment of a unit. */
 export type DeviceCondition = 'new' | 'good' | 'fair' | 'damaged';
@@ -46,7 +49,7 @@ export interface PhysicalDevice {
 }
 
 /**
- * Read DTO combining a device model with real-time unit counts calculated in the application layer.
+ * Read DTO combining a device model with optional real-time unit counts calculated in the application layer.
  */
 export interface DeviceCatalogueItem {
   id: string;
@@ -54,6 +57,6 @@ export interface DeviceCatalogueItem {
   model: string;
   brand: string;
   category: DeviceCategory;
-  totalUnits: number;
-  availableUnits: number;
+  totalUnits?: number;
+  availableUnits?: number;
 }
