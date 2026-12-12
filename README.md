@@ -79,3 +79,19 @@ matched between runs. No duplicates were found.
 The public catalogue returned five active models without stock fields.
 The authenticated use case returned the counts above. Automated tests
 also cover reserved and loaned units using in-memory data.
+
+## Continuous integration (Task 6.2)
+
+Catalogue CI runs on pushes, pull requests to main and manual runs in GitHub
+Actions. It uses Node 22 and the committed lockfile. CI skips install scripts
+because the offline tests and build do not need the Azure Functions host.
+Use normal `npm ci` locally if you also want to start the host.
+
+Run `npm run verify` for the same checks locally. This runs TypeScript,
+ESLint, Prettier, Vitest with V8 coverage and the build. Use `npm run format`
+to fix formatting before committing. For a quick test run, use `npm test`.
+
+Open `coverage/index.html` locally or download the `catalogue-coverage`
+artifact from a successful run within 14 days. The report includes untested
+source files and the seed script. Coverage is reported without a minimum
+threshold. The workflow does not seed a database or deploy to Azure.

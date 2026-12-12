@@ -17,7 +17,7 @@ const sampleModels: DeviceModel[] = [
     maxLoanDays: 7,
     isActive: true,
     createdAt: now,
-    updatedAt: now
+    updatedAt: now,
   },
   {
     id: '2',
@@ -30,7 +30,7 @@ const sampleModels: DeviceModel[] = [
     maxLoanDays: 3,
     isActive: true,
     createdAt: now,
-    updatedAt: now
+    updatedAt: now,
   },
   {
     id: '3',
@@ -43,8 +43,8 @@ const sampleModels: DeviceModel[] = [
     maxLoanDays: 5,
     isActive: false,
     createdAt: now,
-    updatedAt: now
-  }
+    updatedAt: now,
+  },
 ];
 
 const sampleDevices: PhysicalDevice[] = [
@@ -58,7 +58,7 @@ const sampleDevices: PhysicalDevice[] = [
     location: 'Library Desk',
     currentLoanId: null,
     createdAt: now,
-    updatedAt: now
+    updatedAt: now,
   },
   {
     id: 'dev-2',
@@ -70,7 +70,7 @@ const sampleDevices: PhysicalDevice[] = [
     location: 'Library Desk',
     currentLoanId: null,
     createdAt: now,
-    updatedAt: now
+    updatedAt: now,
   },
   {
     id: 'dev-3',
@@ -82,7 +82,7 @@ const sampleDevices: PhysicalDevice[] = [
     location: 'Library Desk',
     currentLoanId: 'loan-abc123',
     createdAt: now,
-    updatedAt: now
+    updatedAt: now,
   },
   {
     id: 'dev-4',
@@ -94,7 +94,7 @@ const sampleDevices: PhysicalDevice[] = [
     location: 'Media Lab',
     currentLoanId: 'loan-def456',
     createdAt: now,
-    updatedAt: now
+    updatedAt: now,
   },
   {
     id: 'dev-5',
@@ -106,8 +106,8 @@ const sampleDevices: PhysicalDevice[] = [
     location: 'IT Workshop',
     currentLoanId: null,
     createdAt: now,
-    updatedAt: now
-  }
+    updatedAt: now,
+  },
 ];
 
 describe('listDevices use case', () => {
@@ -120,7 +120,7 @@ describe('listDevices use case', () => {
 
     expect(result).toEqual([
       { id: '1', modelId: 'mbp-14', brand: 'Apple', model: 'MacBook Pro 14', category: 'laptop' },
-      { id: '2', modelId: 'eos-r6', brand: 'Canon', model: 'EOS R6', category: 'camera' }
+      { id: '2', modelId: 'eos-r6', brand: 'Canon', model: 'EOS R6', category: 'camera' },
     ]);
   });
 
@@ -137,7 +137,7 @@ describe('listDevices use case', () => {
         model: 'MacBook Pro 14',
         category: 'laptop',
         totalUnits: 3,
-        availableUnits: 2
+        availableUnits: 2,
       },
       {
         id: '2',
@@ -146,23 +146,29 @@ describe('listDevices use case', () => {
         model: 'EOS R6',
         category: 'camera',
         totalUnits: 2,
-        availableUnits: 0
-      }
+        availableUnits: 0,
+      },
     ]);
   });
 
   it('keeps inactive models hidden even when requested by ID', async () => {
     const deviceRepo = new FakeDeviceRepo(sampleModels, sampleDevices);
-    expect(await listDevices({ deviceRepo }, { modelId: 'old-ipad', isAuthenticated: true })).toEqual([]);
+    expect(
+      await listDevices({ deviceRepo }, { modelId: 'old-ipad', isAuthenticated: true })
+    ).toEqual([]);
   });
 
   it('reads the requested model partition and recalculates stock after a change', async () => {
     const deviceRepo = new FakeDeviceRepo(sampleModels, sampleDevices);
     const allUnits = vi.spyOn(deviceRepo, 'listPhysicalDevices');
     const query = { modelId: 'mbp-14', isAuthenticated: true };
-    expect(await listDevices({ deviceRepo }, query)).toMatchObject([{ totalUnits: 3, availableUnits: 2 }]);
+    expect(await listDevices({ deviceRepo }, query)).toMatchObject([
+      { totalUnits: 3, availableUnits: 2 },
+    ]);
     await deviceRepo.savePhysicalDevice({ ...sampleDevices[0], status: 'reserved' });
-    expect(await listDevices({ deviceRepo }, query)).toMatchObject([{ totalUnits: 3, availableUnits: 1 }]);
+    expect(await listDevices({ deviceRepo }, query)).toMatchObject([
+      { totalUnits: 3, availableUnits: 1 },
+    ]);
     expect(allUnits).not.toHaveBeenCalled();
   });
   it('returns an empty list when no active models exist', async () => {

@@ -25,8 +25,9 @@ class CosmosSingleton {
    * @returns Cosmos DB Database instance.
    */
   public static getDatabase(): Database {
-  const dbName = process.env.COSMOS_DATABASE_NAME ||  process.env.COSMOS_DATABASE_ID ||  'DeviceInventoryDB';
-  return this.getClient().database(dbName);
+    const dbName =
+      process.env.COSMOS_DATABASE_NAME || process.env.COSMOS_DATABASE_ID || 'DeviceInventoryDB';
+    return this.getClient().database(dbName);
   }
 
   /**
@@ -44,7 +45,6 @@ class CosmosSingleton {
   public static getPhysicalDevicesContainer(): Container {
     return this.getDatabase().container('PhysicalDevices');
   }
-
 }
 
 export default CosmosSingleton;

@@ -13,19 +13,23 @@ export async function listDevicesHttp(
   const correlationId = getOrCreateCorrelationId(request);
   const logger = createLogger(context, correlationId);
   const reply = (status: number, jsonBody: unknown): HttpResponseInit => ({
-    status, jsonBody,
+    status,
+    jsonBody,
     headers: {
       'x-correlation-id': correlationId,
       'Cache-Control': 'private, no-store',
-      ...(status === 401 ? { 'WWW-Authenticate': 'Bearer' } : {})
-    }
+      ...(status === 401 ? { 'WWW-Authenticate': 'Bearer' } : {}),
+    },
   });
 
   const categories = request.query.getAll('category');
   const ids = request.query.getAll('modelId');
   const category = categories[0]?.trim().toLowerCase();
   const modelId = ids[0]?.trim();
-  if (categories.length > 1 || (categories.length && !deviceCategories.some(c => c === category))) {
+  if (
+    categories.length > 1 ||
+    (categories.length && !deviceCategories.some((c) => c === category))
+  ) {
     return reply(400, { error: 'Provide one category from: ' + deviceCategories.join(', ') });
   }
   if (ids.length > 1 || (ids.length && !modelId)) {
@@ -59,5 +63,5 @@ app.http('listDevices', {
   methods: ['GET'],
   authLevel: 'anonymous',
   route: 'devices',
-  handler: listDevicesHttp
+  handler: listDevicesHttp,
 });

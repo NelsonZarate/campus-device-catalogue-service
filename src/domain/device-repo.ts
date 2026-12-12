@@ -1,8 +1,4 @@
-import type {
-  DeviceCatalogueItem,
-  DeviceModel,
-  PhysicalDevice,
-} from './device.model';
+import type { DeviceCatalogueItem, DeviceModel, PhysicalDevice } from './device.model';
 
 /**
  * Domain Port: Data access contract for device models and physical units,

@@ -7,13 +7,13 @@ import { listDevices } from '../src/app/list-devices';
 describe('Task 6.1 demo inventory', () => {
   it('covers all categories with distinct IDs, asset tags and serial numbers', () => {
     const { models, devices } = demoInventory();
-    expect(new Set(models.map(m => m.category))).toEqual(new Set(deviceCategories));
-    expect(new Set(models.map(m => m.modelId)).size).toBe(models.length);
-    expect(models.every(m => m.maxLoanDays === 2 && m.id === m.modelId)).toBe(true);
+    expect(new Set(models.map((m) => m.category))).toEqual(new Set(deviceCategories));
+    expect(new Set(models.map((m) => m.modelId)).size).toBe(models.length);
+    expect(models.every((m) => m.maxLoanDays === 2 && m.id === m.modelId)).toBe(true);
     for (const field of ['id', 'assetTag', 'serialNumber'] as const) {
-      expect(new Set(devices.map(d => d[field])).size).toBe(devices.length);
+      expect(new Set(devices.map((d) => d[field])).size).toBe(devices.length);
     }
-    expect(devices.every(d => models.some(m => m.modelId === d.modelId))).toBe(true);
+    expect(devices.every((d) => models.some((m) => m.modelId === d.modelId))).toBe(true);
   });
 
   it('supports public browsing, concurrent booking of the last camera and a waitlist', async () => {
@@ -21,13 +21,15 @@ describe('Task 6.1 demo inventory', () => {
     const deps = { deviceRepo: new FakeDeviceRepo(models, devices) };
     const catalogue = await listDevices(deps, { isAuthenticated: false });
     expect(catalogue).toHaveLength(5);
-    expect(catalogue.every(m => !('availableUnits' in m) && !('totalUnits' in m))).toBe(true);
+    expect(catalogue.every((m) => !('availableUnits' in m) && !('totalUnits' in m))).toBe(true);
     const stock = await listDevices(deps, { isAuthenticated: true });
-    expect(stock).toEqual(expect.arrayContaining([
-      expect.objectContaining({ modelId: 'mbp-14', availableUnits: 2, totalUnits: 3 }),
-      expect.objectContaining({ modelId: 'eos-r6', availableUnits: 1, totalUnits: 1 }),
-      expect.objectContaining({ modelId: 'h4n-pro', availableUnits: 0, totalUnits: 1 })
-    ]));
+    expect(stock).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ modelId: 'mbp-14', availableUnits: 2, totalUnits: 3 }),
+        expect.objectContaining({ modelId: 'eos-r6', availableUnits: 1, totalUnits: 1 }),
+        expect.objectContaining({ modelId: 'h4n-pro', availableUnits: 0, totalUnits: 1 }),
+      ])
+    );
   });
 
   it('keeps existing loans and repairs only the missing unit after an interrupted run', async () => {
@@ -50,10 +52,17 @@ describe('Task 6.1 demo inventory', () => {
     expect([...db.values()].slice(0, -1)).toEqual(original);
   });
 
-  it.each([409, 403, 500])('propagates unexpected Cosmos errors (%i)', async code => {
+  it.each([409, 403, 500])('propagates unexpected Cosmos errors (%i)', async (code) => {
     const error = { code };
-    await expect(insertMissing(demoInventory().models, async () => { throw error; },
-      async () => false)).rejects.toBe(error);
+    await expect(
+      insertMissing(
+        demoInventory().models,
+        async () => {
+          throw error;
+        },
+        async () => false
+      )
+    ).rejects.toBe(error);
   });
 
   it('refuses other databases and non-Test endpoints', () => {
