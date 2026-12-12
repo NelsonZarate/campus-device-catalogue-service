@@ -46,9 +46,8 @@ export class CosmosDeviceRepo implements IDeviceRepository {
 
   public async saveModel(model: DeviceModel): Promise<DeviceModel> {
     const payload = this.toPersistencePayload(model);
-    const { resource } = await this.modelsContainer.items.upsert<CosmosDocument<DeviceModel>>(
-      payload
-    );
+    const { resource } =
+      await this.modelsContainer.items.upsert<CosmosDocument<DeviceModel>>(payload);
 
     if (!resource) {
       throw new Error(`Failed to persist device model '${model.modelId}'.`);

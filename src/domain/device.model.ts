@@ -2,7 +2,7 @@
 export const deviceCategories = ['laptop', 'tablet', 'camera', 'audio', 'accessory'] as const;
 
 /** A supported device category. */
-export type DeviceCategory = typeof deviceCategories[number];
+export type DeviceCategory = (typeof deviceCategories)[number];
 
 /** Physical condition assessment of a unit. */
 export type DeviceCondition = 'new' | 'good' | 'fair' | 'damaged';

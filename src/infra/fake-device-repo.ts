@@ -17,10 +17,7 @@ export class FakeDeviceRepo implements IDeviceRepository {
    * @param initialModels - Initial device models to store in memory.
    * @param initialDevices - Initial physical devices to store in memory.
    */
-  public constructor(
-    initialModels: DeviceModel[] = [],
-    initialDevices: PhysicalDevice[] = []
-  ) {
+  public constructor(initialModels: DeviceModel[] = [], initialDevices: PhysicalDevice[] = []) {
     this.models = initialModels.map((m) => ({ ...m }));
     this.devices = initialDevices.map((d) => ({ ...d }));
   }
@@ -79,9 +76,7 @@ export class FakeDeviceRepo implements IDeviceRepository {
     device: PhysicalDevice,
     expectedEtag?: string
   ): Promise<PhysicalDevice> {
-    const idx = this.devices.findIndex(
-      (d) => d.id === device.id && d.modelId === device.modelId
-    );
+    const idx = this.devices.findIndex((d) => d.id === device.id && d.modelId === device.modelId);
 
     if (expectedEtag !== undefined) {
       const current = idx >= 0 ? this.devices[idx] : undefined;

@@ -20,7 +20,7 @@ export async function healthCheck(
 
   logger.info('Health check requested', {
     method: request.method,
-    url: request.url
+    url: request.url,
   });
 
   let databaseStatus = 'disconnected';
@@ -30,7 +30,7 @@ export async function healthCheck(
     databaseStatus = 'connected';
   } catch (err) {
     logger.error('Failed to connect to Cosmos DB', {
-      error: err instanceof Error ? err.message : String(err)
+      error: err instanceof Error ? err.message : String(err),
     });
   }
 
@@ -38,14 +38,14 @@ export async function healthCheck(
 
   logger.info('Health check completed', {
     status: isHealthy ? 'healthy' : 'degraded',
-    databaseStatus
+    databaseStatus,
   });
 
   return {
     status: 200,
     headers: {
       'Content-Type': 'application/json',
-      'x-correlation-id': correlationId
+      'x-correlation-id': correlationId,
     },
     body: JSON.stringify({
       status: isHealthy ? 'healthy' : 'degraded',
@@ -54,12 +54,10 @@ export async function healthCheck(
       correlationId,
       database: {
         name:
-          process.env.COSMOS_DATABASE_NAME ||
-          process.env.COSMOS_DATABASE_ID ||
-          'DeviceInventoryDB',
-        status: databaseStatus
-      }
-    })
+          process.env.COSMOS_DATABASE_NAME || process.env.COSMOS_DATABASE_ID || 'DeviceInventoryDB',
+        status: databaseStatus,
+      },
+    }),
   };
 }
 
@@ -67,5 +65,5 @@ app.http('health', {
   methods: ['GET'],
   authLevel: 'anonymous',
   route: 'health',
-  handler: healthCheck
+  handler: healthCheck,
 });

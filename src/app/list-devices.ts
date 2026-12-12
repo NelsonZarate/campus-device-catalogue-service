@@ -1,4 +1,8 @@
-import type { DeviceCatalogueQuery, DeviceListItemResponse, IDeviceRepository } from '../domain/device-repo';
+import type {
+  DeviceCatalogueQuery,
+  DeviceListItemResponse,
+  IDeviceRepository,
+} from '../domain/device-repo';
 
 /** Repository port shared by Cosmos DB and the in-memory test adapter. */
 export interface ListDevicesDeps {
@@ -15,8 +19,14 @@ export async function listDevices(
     : await deviceRepo.listModels();
 
   const items = models
-    .filter(m => m?.isActive && (!category || m.category === category))
-    .map(({ id, modelId, brand, name, category }) => ({ id, modelId, brand, model: name, category }));
+    .filter((m) => m?.isActive && (!category || m.category === category))
+    .map(({ id, modelId, brand, name, category }) => ({
+      id,
+      modelId,
+      brand,
+      model: name,
+      category,
+    }));
 
   if (!isAuthenticated || items.length === 0) return items;
 
@@ -30,8 +40,8 @@ export async function listDevices(
     if (device.status === 'available') counts.availableUnits++;
     stock.set(device.modelId, counts);
   }
-  return items.map(item => ({
+  return items.map((item) => ({
     ...item,
-    ...(stock.get(item.modelId) ?? { totalUnits: 0, availableUnits: 0 })
+    ...(stock.get(item.modelId) ?? { totalUnits: 0, availableUnits: 0 }),
   }));
 }
