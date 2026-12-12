@@ -29,3 +29,53 @@ An empty list is 200. A specific modelId without a matching active model
 returns 404. Empty, repeated or unsupported filter values return 400.
 Invalid credentials return 401. Authentication service failures return 503.
 Responses include x-correlation-id.
+
+## Task 6.1 - Seed the Test inventory
+
+Use Node 22 in the catalogue repository. Run `npm ci` after cloning.
+The test suite runs offline. The seed writes to the existing Test database.
+
+```sh
+npm run verify
+npm run seed
+npm run seed
+```
+
+Set COSMOS_ENDPOINT and COSMOS_KEY in the environment or in the Values
+object in local.settings.json. Keep credentials out of Git. The script accepts
+only HTTPS endpoints matching cosmos-campus-loan-test-*.documents.azure.com
+and DeviceInventoryDB. Environment values take precedence. Both containers
+must already exist with /modelId as the partition key.
+
+| Model ID | Brand and model | Total | Initially available |
+| --- | --- | ---: | ---: |
+| mbp-14 | Apple MacBook Pro 14 | 3 | 2 |
+| ipad-air | Apple iPad Air | 2 | 2 |
+| eos-r6 | Canon EOS R6 | 1 | 1 |
+| h4n-pro | Zoom H4n Pro | 1 | 0 |
+| usb-c-hub | Anker USB-C Hub | 2 | 2 |
+
+Use eos-r6 for the last-unit reservation test and h4n-pro for the waitlist.
+Two devices start in maintenance. No loan or user records are created.
+
+The script uses stable IDs and create-only writes. An unconditional upsert
+could reset a live reservation. After a conflict the script checks that the
+same item exists in the same partition before counting it as preserved.
+It leaves existing documents unchanged, including their timestamps, status
+and currentLoanId. Re-run after an interruption to create only missing items.
+The seed does not reset stock or update existing model details.
+
+### Test verification on 12 December 2026
+
+DeviceModels and PhysicalDevices started empty. After each run, the catalogue
+repository read back the documents from Cosmos DB. All 14 IDs and ETags
+matched between runs. No duplicates were found.
+
+| Run | Models created | Models preserved | Units created | Units preserved |
+| --- | ---: | ---: | ---: | ---: |
+| First | 5 | 0 | 9 | 0 |
+| Second | 0 | 5 | 0 | 9 |
+
+The public catalogue returned five active models without stock fields.
+The authenticated use case returned the counts above. Automated tests
+also cover reserved and loaned units using in-memory data.
