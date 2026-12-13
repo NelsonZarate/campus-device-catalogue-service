@@ -3,6 +3,7 @@
   "Values": {
     "AzureWebJobsStorage": "UseDevelopmentStorage=true",
     "FUNCTIONS_WORKER_RUNTIME": "node",
+    "INTERNAL_SERVICE_KEY": "",
     "AUTH0_DOMAIN": "your-tenant.uk.auth0.com",
     "AUTH0_AUDIENCE": "https://your-api-identifier",
     "COSMOS_ENDPOINT": "https://<cosmos-account>.documents.azure.com:443/",

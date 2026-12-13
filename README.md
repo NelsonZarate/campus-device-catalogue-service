@@ -95,3 +95,15 @@ Open `coverage/index.html` locally or download the `catalogue-coverage`
 artifact from a successful run within 14 days. The report includes untested
 source files and the seed script. Coverage is reported without a minimum
 threshold. The workflow does not seed a database or deploy to Azure.
+
+## Internal calls (Task 3.3.2)
+
+Wrap each internal handler at registration with `handler: requireServiceKey(handler)`.
+This helper does not register a route. Task 2A.3 will add the unit handler.
+Public browsing and Auth0 access tokens remain separate.
+
+Set the same private, environment-specific `INTERNAL_SERVICE_KEY` in Catalogue
+and Loan. Keep it out of Git, the React client and logs. Loan sends it as
+`x-service-key` over HTTPS. Missing or incorrect credentials return 401.
+Missing configuration or the Terraform placeholder returns 503.
+The shared key proves possession, not the identity of a particular service.
