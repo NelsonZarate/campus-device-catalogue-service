@@ -19,7 +19,7 @@ export class FakeDeviceRepo implements IDeviceRepository {
    */
   public constructor(initialModels: DeviceModel[] = [], initialDevices: PhysicalDevice[] = []) {
     this.models = initialModels.map((m) => ({ ...m }));
-    this.devices = initialDevices.map((d) => ({ ...d }));
+    this.devices = initialDevices.map((d) => ({ ...d, etag: d.etag ?? this.nextEtag() }));
   }
 
   /** {@inheritDoc IDeviceRepository.listModels} */
