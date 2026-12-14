@@ -99,7 +99,7 @@ threshold. The workflow does not seed a database or deploy to Azure.
 ## Internal calls (Task 3.3.2)
 
 Wrap each internal handler at registration with `handler: requireServiceKey(handler)`.
-This helper does not register a route. Task 2A.3 will add the unit handler.
+This helper does not register a route. Both inventory routes use this wrapper.
 Public browsing and Auth0 access tokens remain separate.
 
 Set the same private, environment-specific `INTERNAL_SERVICE_KEY` in Catalogue
@@ -107,3 +107,29 @@ and Loan. Keep it out of Git, the React client and logs. Loan sends it as
 `x-service-key` over HTTPS. Missing or incorrect credentials return 401.
 Missing configuration or the Terraform placeholder returns 503.
 The shared key proves possession, not the identity of a particular service.
+
+## Internal inventory (Task 2A.3)
+
+Both routes require the service key described above. Loan creates the loan ID
+before calling Catalogue. The React app must never call these routes directly.
+
+| Method and path | Example JSON body | Purpose |
+| --- | --- | --- |
+| POST /api/internal/models/eos-r6/allocate | `{"loanId":"loan-a"}` | Choose an available unit for a model |
+| PATCH /api/internal/units/eos-r6-01 | `{"action":"allocate","modelId":"eos-r6","loanId":"loan-a"}` | Reserve a known unit |
+| PATCH /api/internal/units/eos-r6-01 | `{"action":"release","modelId":"eos-r6","loanId":"loan-a"}` | Release after a failed loan write or a return |
+
+Success returns 200 with deviceId, modelId, assetTag, status, currentLoanId
+and etag. Catalogue reads the ETag and uses IfMatch to change the unit.
+A stale write cannot overwrite a newer booking. Model allocation can try
+another free unit. A repeat model request can reuse a matching active
+reservation. Loan must still handle request idempotency across services.
+
+Malformed input returns 400. Missing units and inactive models for allocation
+return 404. No available stock, a conflicting update or a release for the
+wrong loan returns 409. A successful release clears currentLoanId. A repeat
+release returns 409 and cannot release a later booking.
+
+Run `npm run verify` for offline tests. The last-camera test uses the demo
+inventory in memory. A separate SDK mock checks IfMatch and the Cosmos
+412 conflict mapping. Neither test writes to Azure.
