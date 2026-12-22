@@ -1,0 +1,141 @@
+name: Catalogue CI/CD
+
+on:
+  push:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Serialise main pushes so a new run cannot interrupt a deployment.
+concurrency:
+  group: catalogue-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  verify:
+    name: Catalogue checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Check types
+        run: npm run typecheck
+
+      - name: Lint TypeScript
+        run: npm run lint
+
+      - name: Check formatting
+        run: npm run format:check
+
+      - name: Run tests with coverage
+        run: npm run test:coverage
+
+      - name: Build Azure Functions
+        run: npm run build
+
+      - name: Save coverage report
+        uses: actions/upload-artifact@v7
+        with:
+          name: catalogue-coverage
+          path: coverage/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Package the compiled functions and production dependencies
+        run: |
+          mkdir -p package/dist
+          cp host.json package.json package-lock.json package/
+          cp -R dist/src package/dist/
+          npm ci --prefix package --omit=dev --ignore-scripts --no-audit --no-fund
+          test -f package/dist/src/functions/health.js
+          test -f package/dist/src/functions/list-devices-http.js
+          python3 -m zipfile -c catalogue.zip package/*
+
+      - name: Save deployment package
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v7
+        with:
+          name: catalogue-functions
+          path: catalogue.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  deploy:
+    name: Deploy Catalogue to Test
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: test
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: catalogue-functions
+
+      - name: Sign in to Azure with OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy the verified ZIP to Azure Functions
+        id: publish
+        uses: Azure/functions-action@v1
+        with:
+          app-name: ${{ vars.AZURE_FUNCTIONAPP_NAME }}
+          package: catalogue.zip
+
+      - name: Check health, Cosmos DB and the public catalogue
+        env:
+          APP_URL: ${{ steps.publish.outputs.app-url }}
+        run: |
+          node <<'NODE'
+          const base = new URL(process.env.APP_URL);
+          async function check(path, validate) {
+            for (let attempt = 1; attempt <= 8; attempt++) {
+              try {
+                const response = await fetch(new URL(path, base), {
+                  signal: AbortSignal.timeout(15000), redirect: 'error'
+                });
+                if (response.status !== 200) throw new Error('HTTP ' + response.status);
+                if (!validate(await response.json())) throw new Error('Unexpected response or degraded service');
+                console.log(path, 'passed');
+                return;
+              } catch (error) {
+                console.warn(path, 'attempt', attempt, error.message);
+                if (attempt === 8) throw error;
+                await new Promise(resolve => setTimeout(resolve, 5000));
+              }
+            }
+          }
+          (async () => {
+            await check('/api/health', body =>
+              body.service === 'campus-device-catalogue-service' &&
+              body.status === 'healthy' && body.database?.status === 'connected');
+            await check('/api/devices', body => Array.isArray(body) &&
+              body.every(item => typeof item.modelId === 'string' &&
+                !('availableUnits' in item) && !('totalUnits' in item)));
+          })().catch(error => {
+            console.error(error.message);
+            process.exitCode = 1;
+          });
+          NODE
