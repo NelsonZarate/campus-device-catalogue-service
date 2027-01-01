@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
-import type { Container } from '@azure/cosmos';
-import CosmosSingleton from '../src/config/cosmos';
+import { execFileSync } from 'node:child_process';
+import { CosmosClient, type Container } from '@azure/cosmos';
 import type { DeviceModel, PhysicalDevice } from '../src/domain/device.model';
 
 const catalogue = [
@@ -101,64 +101,143 @@ export async function insertMissing<T extends RecordId>(
   return { created, preserved: records.length - created };
 }
 
-function seedContainer<T extends RecordId>(container: Container, records: T[]) {
-  return insertMissing(
-    records,
-    (record) => container.items.create(record),
-    async (record) => {
-      const { resource } = await container.item(record.id, record.modelId).read<T>();
-      return resource?.id === record.id && resource.modelId === record.modelId;
-    }
-  );
-}
+const database = 'DeviceInventoryDB';
+type Settings = Record<string, string | undefined>;
 
-/** Limit this demo to the Terraform Test account and the catalogue database. */
-export function isTestInventory(endpoint: string, database: string): boolean {
-  const url = new URL(endpoint);
-  return (
-    database === 'DeviceInventoryDB' &&
-    url.protocol === 'https:' &&
-    /^cosmos-campus-loan-test-[a-z0-9-]+\.documents\.azure\.com$/.test(url.hostname)
-  );
-}
-
-async function main() {
-  const settings = existsSync('local.settings.json')
-    ? JSON.parse(readFileSync('local.settings.json', 'utf8')).Values
-    : {};
-  const endpoint = process.env.COSMOS_ENDPOINT || settings.COSMOS_ENDPOINT;
-  const key = process.env.COSMOS_KEY || settings.COSMOS_KEY;
-  const database =
-    process.env.COSMOS_DATABASE_NAME ||
-    process.env.COSMOS_DATABASE_ID ||
-    settings.COSMOS_DATABASE_NAME ||
-    settings.COSMOS_DATABASE_ID ||
-    'DeviceInventoryDB';
-  if (!endpoint || !key || !isTestInventory(endpoint, database)) {
-    throw new Error('Invalid Test configuration');
+/** Resolve the Terraform suffix before looking up credentials or publishing code. */
+export function seedTarget(target: string, env: Settings) {
+  if (
+    env.GITHUB_ACTIONS === 'true' &&
+    (env.GITHUB_REF !== 'refs/heads/main' ||
+      env.GITHUB_JOB !== target ||
+      !['push', 'workflow_dispatch'].includes(env.GITHUB_EVENT_NAME) ||
+      (target !== 'test' && env.GITHUB_EVENT_NAME !== 'workflow_dispatch'))
+  ) {
+    throw new Error('Invalid workflow context');
   }
-  Object.assign(process.env, {
+  if (target === 'local' && env.GITHUB_ACTIONS !== 'true') {
+    return { target, host: 'localhost:8081', app: '', group: '' };
+  }
+  if (
+    !['test', 'staging', 'production'].includes(target) ||
+    (target !== 'test' && env.GITHUB_ACTIONS !== 'true')
+  ) {
+    throw new Error('Use local, test or an approved promotion');
+  }
+  const stage = target === 'production' ? 'prod' : target;
+  const app = env.AZURE_FUNCTIONAPP_NAME || '';
+  const suffix = new RegExp('^func-cat-' + stage + '-(g[0-9]+)$').exec(app)?.[1];
+  if (!suffix) throw new Error('Wrong Catalogue Function App');
+  return {
+    target,
+    app,
+    group: 'rg-campus-loan-' + stage,
+    host: 'cosmos-campus-loan-' + stage + '-' + suffix + '.documents.azure.com',
+  };
+}
+
+/** Never use a cloud key with an arbitrary URL or a different database. */
+export function inventoryConfig(destination: ReturnType<typeof seedTarget>, settings: Settings) {
+  const {
     COSMOS_ENDPOINT: endpoint,
     COSMOS_KEY: key,
-    COSMOS_DATABASE_NAME: database,
-  });
+    COSMOS_DATABASE_NAME: name,
+    COSMOS_DATABASE_ID: id,
+  } = settings;
+  const origin = 'https://' + destination.host;
+  const valid = [origin, origin + '/'];
+  if (destination.app) valid.push(origin + ':443', origin + ':443/');
+  if (
+    !valid.includes(endpoint) ||
+    !key?.trim() ||
+    (name || id) !== database ||
+    (id && id !== database)
+  )
+    throw new Error('Invalid inventory settings');
+  return { endpoint, key };
+}
 
-  const client = CosmosSingleton.getClient();
+function readSettings(destination: ReturnType<typeof seedTarget>): Settings {
+  if (!destination.app) {
+    const local = existsSync('local.settings.json')
+      ? JSON.parse(readFileSync('local.settings.json', 'utf8')).Values
+      : {};
+    return { ...local, ...process.env };
+  }
+  // Capture only the three required values in memory. Never print CLI output.
+  const data = execFileSync(
+    'az',
+    [
+      'functionapp',
+      'config',
+      'appsettings',
+      'list',
+      '--name',
+      destination.app,
+      '--resource-group',
+      destination.group,
+      '--only-show-errors',
+      '--query',
+      "[?name=='COSMOS_ENDPOINT' || name=='COSMOS_DATABASE_NAME' || name=='COSMOS_KEY'].{name:name,value:value}",
+      '-o',
+      'json',
+    ],
+    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }
+  );
+  return Object.fromEntries(JSON.parse(data).map(({ name, value }) => [name, value]));
+}
+
+async function seedContainer<T extends RecordId>(
+  container: Container,
+  records: T[],
+  checkOnly: boolean
+) {
+  const { resource: definition } = await container.read();
+  const paths = definition?.partitionKey?.paths;
+  if (paths?.length !== 1 || paths[0] !== '/modelId') throw new Error('Unexpected partition key');
+  const exists = async (record: T) => {
+    const { resource } = await container.item(record.id, record.modelId).read<T>();
+    return resource?.id === record.id && resource.modelId === record.modelId;
+  };
+  if (checkOnly) {
+    let present = 0;
+    for (const record of records) if (await exists(record)) present++;
+    return { present, missing: records.length - present };
+  }
+  return insertMissing(records, (record) => container.items.create(record), exists);
+}
+
+async function main(args: string[]) {
+  const [target, flag] = args;
+  if (args.length !== 1 && !(args.length === 2 && flag === '--check'))
+    throw new Error('Invalid arguments');
+  const destination = seedTarget(target, process.env);
+  const client = new CosmosClient(inventoryConfig(destination, readSettings(destination)));
   try {
+    const db = client.database(database);
     const { models, devices } = demoInventory();
-    const modelStats = await seedContainer(CosmosSingleton.getDeviceModelsContainer(), models);
-    const unitStats = await seedContainer(CosmosSingleton.getPhysicalDevicesContainer(), devices);
-    console.log(JSON.stringify({ database, DeviceModels: modelStats, PhysicalDevices: unitStats }));
+    const checkOnly = flag === '--check';
+    const modelStats = await seedContainer(db.container('DeviceModels'), models, checkOnly);
+    const unitStats = await seedContainer(db.container('PhysicalDevices'), devices, checkOnly);
+    console.log(
+      JSON.stringify({
+        target,
+        database,
+        checkOnly,
+        DeviceModels: modelStats,
+        PhysicalDevices: unitStats,
+      })
+    );
   } finally {
     client.dispose();
   }
 }
 
 if (require.main === module) {
-  main().catch((error) => {
+  main(process.argv.slice(2)).catch((error) => {
     console.error(
-      'Seed failed. Check Test settings and Cosmos DB access. Status:',
-      error?.code ?? 'unknown'
+      'Seed failed. Check target, Azure access and inventory configuration. Status:',
+      Number.isInteger(error?.code) ? error.code : 'unknown'
     );
     process.exitCode = 1;
   });
