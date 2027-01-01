@@ -30,22 +30,44 @@ returns 404. Empty, repeated or unsupported filter values return 400.
 Invalid credentials return 401. Authentication service failures return 503.
 Responses include x-correlation-id.
 
-## Task 6.1 - Seed the Test inventory
+## Catalogue seed (Tasks 6.1, 6.5.1 and 6.5.3)
 
-Use Node 22 in the catalogue repository. Run `npm ci` after cloning.
-The test suite runs offline. The seed writes to the existing Test database.
+Use Node 22 and run `npm ci` after cloning. Choose a target explicitly.
+Both DeviceModels and PhysicalDevices must already exist in DeviceInventoryDB
+with partition key `/modelId`. Add `--check` to count expected IDs by point
+read without writing. Omit it to create missing documents.
+
+### Local emulator
+
+Set `COSMOS_ENDPOINT=https://localhost:8081/`, `COSMOS_DATABASE_NAME=DeviceInventoryDB`
+and the emulator's `COSMOS_KEY` in the ignored local.settings.json Values
+object or environment. Environment values take precedence. Trust the emulator
+certificate (for example via NODE_EXTRA_CA_CERTS) before connecting.
 
 ```sh
-npm run verify
-npm run seed
-npm run seed
+npm run seed -- local --check
+npm run seed -- local
 ```
 
-Set COSMOS_ENDPOINT and COSMOS_KEY in the environment or in the Values
-object in local.settings.json. Keep credentials out of Git. The script accepts
-only HTTPS endpoints matching cosmos-campus-loan-test-*.documents.azure.com
-and DeviceInventoryDB. Environment values take precedence. Both containers
-must already exist with /modelId as the partition key.
+### Azure Test
+
+Use an Azure CLI session with access to the Test Function App settings.
+Select the Test subscription before running these commands.
+
+```sh
+az login
+export AZURE_FUNCTIONAPP_NAME=func-cat-test-g6561495
+npm run seed -- test --check
+# Only when intending to add missing records
+npm run seed -- test
+```
+
+Azure targets read the endpoint, key and database from the selected Function
+App in memory. Keep credentials out of Git and logs. The script checks
+`func-cat-<stage>-<student ID>` against the requested stage and requires
+the matching HTTPS account `cosmos-campus-loan-<stage>-<student ID>.documents.azure.com`.
+Production uses the Terraform suffix `prod`. The Azure Test read-only check
+found all five expected models and nine units. It does not count unrelated records.
 
 | Model ID | Brand and model | Total | Initially available |
 | --- | --- | ---: | ---: |
@@ -94,7 +116,31 @@ to fix formatting before committing. For a quick test run, use `npm test`.
 Open `coverage/index.html` locally or download the `catalogue-coverage`
 artifact from a successful run within 14 days. The report includes untested
 source files and the seed script. Coverage is reported without a minimum
-threshold. The workflow does not seed a database or deploy to Azure.
+threshold.
+
+### Deployment and repeatability
+
+Pushes to main publish the verified ZIP to Test, seed missing records and
+check health, database connectivity and a non-empty public catalogue without
+stock counts. Pull requests and other branches run checks only.
+
+In Actions → Catalogue CI/CD → Run workflow, choose main and a target.
+The default `checks` skips deployment. Select `test` to repeat the deployment
+and seed. With the full inventory present, expect zero created, five models
+preserved and nine units preserved. The offline tests reproduce this second
+run and verify that reserved and loaned units retain their status and
+`currentLoanId` even after an interrupted seed.
+
+Selecting `staging` or `production` promotes the same ZIP in order through
+Test, Staging and, if requested, Production. Each deployment runs the same
+seed with its job name as the target, including the demo inventory above.
+Only enable promotion where these records are intended. Both higher stages
+require preconfigured GitHub environments with required reviewers for each
+requested stage. The workflow stops if it cannot verify those rules.
+Each environment needs a main-only branch rule, AZURE_FUNCTIONAPP_NAME and
+OIDC secrets AZURE_CLIENT_ID, AZURE_TENANT_ID and AZURE_SUBSCRIPTION_ID.
+The identity must be able to publish and read its Function App settings.
+No separate Cosmos key is stored in GitHub.
 
 ## Internal calls (Task 3.3.2)
 

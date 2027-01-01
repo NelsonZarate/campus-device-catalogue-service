@@ -5,13 +5,19 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      target:
+        description: Last environment to deploy from main
+        type: choice
+        default: checks
+        options: [checks, test, staging, production]
 
 permissions:
   contents: read
 
 # Serialise main pushes so a new run cannot interrupt a deployment.
 concurrency:
-  group: catalogue-${{ github.event_name }}-${{ github.ref }}
+  group: catalogue-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
@@ -66,7 +72,7 @@ jobs:
           python3 -m zipfile -c catalogue.zip package/*
 
       - name: Save deployment package
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.target != 'checks'))
         uses: actions/upload-artifact@v7
         with:
           name: catalogue-functions
@@ -75,23 +81,53 @@ jobs:
           compression-level: 0
           retention-days: 7
 
-  deploy:
-    name: Deploy Catalogue to Test
+      - name: Require existing approval rules before requesting promotion
+        if: github.ref == 'refs/heads/main' && (inputs.target == 'staging' || inputs.target == 'production')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LAST_STAGE: ${{ inputs.target }}
+        run: |
+          for stage in staging production; do
+            gh api "repos/$GITHUB_REPOSITORY/environments/$stage" |
+              jq -e 'any(.protection_rules[]; .type == "required_reviewers" and (.reviewers | length > 0))'
+            if [[ "$stage" == "$LAST_STAGE" ]]; then break; fi
+          done
+
+  test:
     needs: verify
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    environment: test
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.target != 'checks'))
     permissions:
       contents: read
       id-token: write
-    steps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: test
+    steps: &deploy
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Validate the deployment target
+        env:
+          AZURE_FUNCTIONAPP_NAME: ${{ vars.AZURE_FUNCTIONAPP_NAME }}
+        run: |
+          npm run build
+          node -e 'require("./dist/scripts/seed").seedTarget(process.env.GITHUB_JOB, process.env)'
+
       - uses: actions/download-artifact@v8
         with:
           name: catalogue-functions
 
       - name: Sign in to Azure with OIDC
-        uses: azure/login@v2
+        uses: azure/login@v3
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
@@ -103,6 +139,11 @@ jobs:
         with:
           app-name: ${{ vars.AZURE_FUNCTIONAPP_NAME }}
           package: catalogue.zip
+
+      - name: Seed missing catalogue records after deployment
+        env:
+          AZURE_FUNCTIONAPP_NAME: ${{ vars.AZURE_FUNCTIONAPP_NAME }}
+        run: npm run seed -- "$GITHUB_JOB"
 
       - name: Check health, Cosmos DB and the public catalogue
         env:
@@ -131,7 +172,7 @@ jobs:
             await check('/api/health', body =>
               body.service === 'campus-device-catalogue-service' &&
               body.status === 'healthy' && body.database?.status === 'connected');
-            await check('/api/devices', body => Array.isArray(body) &&
+            await check('/api/devices', body => Array.isArray(body) && body.length > 0 &&
               body.every(item => typeof item.modelId === 'string' &&
                 !('availableUnits' in item) && !('totalUnits' in item)));
           })().catch(error => {
@@ -139,3 +180,25 @@ jobs:
             process.exitCode = 1;
           });
           NODE
+
+  staging:
+    needs: test
+    if: inputs.target == 'staging' || inputs.target == 'production'
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: staging
+    steps: *deploy
+
+  production:
+    needs: staging
+    if: inputs.target == 'production'
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    steps: *deploy

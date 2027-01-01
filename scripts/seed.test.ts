@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { demoInventory, insertMissing, isTestInventory } from './seed';
+import { demoInventory, insertMissing, seedTarget, inventoryConfig } from './seed';
 import { deviceCategories, type PhysicalDevice } from '../src/domain/device.model';
 import { FakeDeviceRepo } from '../src/infra/fake-device-repo';
 import { listDevices } from '../src/app/list-devices';
@@ -30,6 +30,28 @@ describe('Task 6.1 demo inventory', () => {
         expect.objectContaining({ modelId: 'h4n-pro', availableUnits: 0, totalUnits: 1 }),
       ])
     );
+  });
+
+  it('creates five models and nine units once across two full runs', async () => {
+    const { models, devices } = demoInventory();
+    const records = new Map<string, string>();
+    const create = async (item: { id: string; modelId: string }) => {
+      if (records.has(item.id)) throw { code: 409 };
+      records.set(item.id, item.modelId);
+    };
+    const exists = async (item: { id: string; modelId: string }) =>
+      records.get(item.id) === item.modelId;
+    for (const batch of [models, devices]) {
+      expect(await insertMissing(batch, create, exists)).toEqual({
+        created: batch.length,
+        preserved: 0,
+      });
+      expect(await insertMissing(batch, create, exists)).toEqual({
+        created: 0,
+        preserved: batch.length,
+      });
+    }
+    expect(records.size).toBe(14);
   });
 
   it('keeps existing loans and repairs only the missing unit after an interrupted run', async () => {
@@ -64,11 +86,82 @@ describe('Task 6.1 demo inventory', () => {
       )
     ).rejects.toBe(error);
   });
+});
 
-  it('refuses other databases and non-Test endpoints', () => {
-    const endpoint = 'https://cosmos-campus-loan-test-example.documents.azure.com:443/';
-    expect(isTestInventory(endpoint, 'DeviceInventoryDB')).toBe(true);
-    expect(isTestInventory(endpoint, 'LoanDB')).toBe(false);
-    expect(isTestInventory(endpoint.replace('-test-', '-prod-'), 'DeviceInventoryDB')).toBe(false);
+describe('Catalogue seed destinations', () => {
+  const env = {
+    GITHUB_ACTIONS: 'true',
+    GITHUB_REF: 'refs/heads/main',
+    GITHUB_EVENT_NAME: 'workflow_dispatch',
+  };
+  const settings = {
+    COSMOS_KEY: 'fake',
+    COSMOS_DATABASE_NAME: 'DeviceInventoryDB',
+    COSMOS_ENDPOINT: 'https://cosmos-campus-loan-test-g6561495.documents.azure.com:443/',
+  };
+  const test = { AZURE_FUNCTIONAPP_NAME: 'func-cat-test-g6561495' };
+  it.each([
+    ['test', 'test'],
+    ['staging', 'staging'],
+    ['production', 'prod'],
+  ])('binds %s to the matching Function and account', (target, stage) => {
+    const d = seedTarget(target, {
+      ...env,
+      GITHUB_JOB: target,
+      AZURE_FUNCTIONAPP_NAME: 'func-cat-' + stage + '-g6561495',
+    });
+    expect(d.group).toBe('rg-campus-loan-' + stage);
+    const endpoint = settings.COSMOS_ENDPOINT.replace('-test-', '-' + stage + '-');
+    expect(inventoryConfig(d, { ...settings, COSMOS_ENDPOINT: endpoint }).endpoint).toBe(endpoint);
+  });
+  it('accepts a main push only for Test', () => {
+    expect(
+      seedTarget('test', { ...env, ...test, GITHUB_JOB: 'test', GITHUB_EVENT_NAME: 'push' }).app
+    ).toBe(test.AZURE_FUNCTIONAPP_NAME);
+    expect(() =>
+      seedTarget('production', {
+        ...env,
+        GITHUB_JOB: 'production',
+        GITHUB_EVENT_NAME: 'push',
+        AZURE_FUNCTIONAPP_NAME: 'func-cat-prod-g6561495',
+      })
+    ).toThrow();
+  });
+  it('isolates the emulator from Azure', () => {
+    const d = seedTarget('local', {});
+    expect(
+      inventoryConfig(d, { ...settings, COSMOS_ENDPOINT: 'https://localhost:8081/' }).key
+    ).toBe('fake');
+    expect(() => inventoryConfig(d, settings)).toThrow();
+  });
+  it.each(['', 'prod', 'unknown', 'production', 'staging'])(
+    'rejects unapproved local target %s',
+    (target) => {
+      expect(() =>
+        seedTarget(target, { AZURE_FUNCTIONAPP_NAME: 'func-cat-prod-g6561495' })
+      ).toThrow();
+    }
+  );
+  it.each([
+    { GITHUB_REF: 'refs/heads/feature' },
+    { GITHUB_EVENT_NAME: 'pull_request' },
+    { GITHUB_JOB: 'production' },
+    { AZURE_FUNCTIONAPP_NAME: 'func-cat-prod-g6561495' },
+  ])('rejects mismatched deployment %o', (override) => {
+    expect(() =>
+      seedTarget('test', { ...test, ...env, GITHUB_JOB: 'test', ...override })
+    ).toThrow();
+  });
+  it.each([
+    { COSMOS_DATABASE_NAME: 'LoanDB' },
+    { COSMOS_DATABASE_ID: 'NotificationDB' },
+    { COSMOS_KEY: '' },
+    ...['-prod-', '-staging-', '-test-other-'].map((stage) => ({
+      COSMOS_ENDPOINT: settings.COSMOS_ENDPOINT.replace('-test-', stage),
+    })),
+    { COSMOS_ENDPOINT: settings.COSMOS_ENDPOINT.replace('https', 'http') },
+    { COSMOS_ENDPOINT: settings.COSMOS_ENDPOINT + 'path' },
+  ])('rejects unsafe settings %o', (override) => {
+    expect(() => inventoryConfig(seedTarget('test', test), { ...settings, ...override })).toThrow();
   });
 });
